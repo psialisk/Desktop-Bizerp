@@ -19,7 +19,9 @@ function credentialInput(raw){
  if(!raw||!['local','network'].includes(raw.mode)||!['owner','pos','customer'].includes(raw.kind))throw Error('Choose local or network and a login type');
  if(raw.mode==='local'&&raw.kind==='customer')throw Error('Customer Login requires a network business');
  if(typeof raw.email!=='string'||!raw.email.trim()||raw.email.length>190||typeof raw.password!=='string'||!raw.password||Buffer.byteLength(raw.password)>72)throw Error('Enter a valid email and password (at most 72 bytes)');
- return {mode:raw.mode,kind:raw.kind,email:raw.email.trim(),password:raw.password,server:raw.server,workflowId:raw.workflowId,customerFoundation:['health','spa'].includes(raw.customerFoundation)?raw.customerFoundation:'property'};
+ // readOnly is decided by the main process from the cached entitlement; it must survive
+ // this sanitising step or the request guard and the sync skip never see it.
+ return {mode:raw.mode,kind:raw.kind,email:raw.email.trim(),password:raw.password,server:raw.server,workflowId:raw.workflowId,customerFoundation:['health','spa'].includes(raw.customerFoundation)?raw.customerFoundation:'property',readOnly:raw.readOnly===true};
 }
 async function jsonRequest(api,path,{token,body}={},fetcher=fetch){
  const response=await fetcher(api+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -97,7 +99,7 @@ class WorkspaceLogin{
   wc.setWindowOpenHandler(()=>({action:'deny'}));
   const guard=(event,url)=>{try{if(new URL(url).origin!==target.origin)event.preventDefault();}catch{event.preventDefault();}};
   wc.on('will-navigate',guard);wc.on('will-redirect',guard);
-  if(local){let lock=readOnlyLocks.get(wc.session);if(!lock){lock={readOnly:false};readOnlyLocks.set(wc.session,lock);wc.session.webRequest.onBeforeRequest((details,done)=>{let allow=false;try{const u=new URL(details.url);allow=u.origin===target.origin||['blob:','data:'].includes(u.protocol);if(allow&&readOnlyRequestBlocked({url:details.url,method:details.method,origin:target.origin,readOnly:lock.readOnly}))allow=false;}catch{}done({cancel:!allow});});}lock.readOnly=input.readOnly===true;}
+  if(local){let lock=readOnlyLocks.get(wc.session);if(!lock){lock={readOnly:false};readOnlyLocks.set(wc.session,lock);wc.session.webRequest.onBeforeRequest((details,done)=>{let allow=false;try{const u=new URL(details.url);allow=u.origin===target.origin||['blob:','data:'].includes(u.protocol); if(allow&&readOnlyRequestBlocked({url:details.url,method:details.method,origin:target.origin,readOnly:lock.readOnly}))allow=false;}catch{}done({cancel:!allow});});}lock.readOnly=input.readOnly===true;}
   const load=url=>loadWorkspace(wc,url,target.origin);
   try{
    // The bootstrap page only establishes this isolated web origin; never receive credentials in a remote preload.

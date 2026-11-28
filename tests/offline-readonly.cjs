@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const reachability = require('../src/login-reachability.cjs');
 const policyStore = require('../src/login-policy-store.cjs');
-const {readOnlyRequestBlocked} = require('../src/login-session.cjs');
+const {readOnlyRequestBlocked, credentialInput} = require('../src/login-session.cjs');
 
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-offline-'));
@@ -53,6 +53,10 @@ const {readOnlyRequestBlocked} = require('../src/login-session.cjs');
   for (const method of ['GET', 'HEAD']) assert.equal(blocked(method), false, method + ' reads must keep working');
   assert.equal(readOnlyRequestBlocked({url: 'https://bizerp-gnj.onrender.com/api/x', method: 'POST', origin: localOrigin, readOnly: true}), false, 'only the local workspace is guarded');
   assert.equal(readOnlyRequestBlocked({url: localOrigin + '/api/retail/products', method: 'POST', origin: localOrigin, readOnly: false}), false, 'a writable session is untouched');
+  // The main process decides readOnly before the login input is sanitised; dropping it there
+  // left the real workspace guard writable even though the login screen said read-only.
+  assert.equal(credentialInput({mode: 'local', kind: 'owner', email: 'owner@example.com', password: 'secret', readOnly: true}).readOnly, true, 'read-only must survive login input sanitising');
+  assert.equal(credentialInput({mode: 'local', kind: 'owner', email: 'owner@example.com', password: 'secret'}).readOnly, false, 'a session without the flag stays writable');
 
   // 5. A paid date that passed while offline also makes the session read-only, with its own reason.
   await policyStore.recordOnlineSignIn(root, {api, readOnly: false, paidUntil: new Date(Date.now() - 86400000).toISOString()});
