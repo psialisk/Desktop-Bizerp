@@ -18,7 +18,11 @@ $out=Join-Path $repo ('artifacts\'+$InstallerDirectory)
 if(Test-Path $out){$existing=Get-ChildItem $out -File -ErrorAction SilentlyContinue;if($existing){throw "Installer output already exists at $out; retain it and choose a new output directory before rebuilding."}}
 Push-Location $repo
 try{
- & npx --yes "electron-builder@$BuilderVersion" --projectDir $repo --prepackaged $portable --win nsis --publish never --config (Join-Path $repo 'electron-builder.yml') --config.directories.output=$out --config.compression=$Compression
+ # Per-machine NSIS install: the setup must target the same machine-wide location as an
+ # existing /allusers install. A per-user setup aimed at a machine-wide install waits
+ # forever on the old machine-wide uninstaller, so both settings are pinned here as well
+ # as in electron-builder.yml, and the app must not relaunch during a silent update.
+ & npx --yes "electron-builder@$BuilderVersion" --projectDir $repo --prepackaged $portable --win nsis --publish never --config (Join-Path $repo 'electron-builder.yml') --config.directories.output=$out --config.compression=$Compression --config.nsis.perMachine=true --config.nsis.runAfterFinish=false
  if($LASTEXITCODE -ne 0){throw "electron-builder failed with exit code $LASTEXITCODE"}
  $version=(Get-Content (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
  $installer=Join-Path $out ('BusinessERP-Desktop-'+$version+'-Setup.exe')
