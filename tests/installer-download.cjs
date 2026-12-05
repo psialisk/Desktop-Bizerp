@@ -6,6 +6,9 @@ const api='https://bizerp-gnj.onrender.com/api';
 // Tenant installer tickets on the cloud API origin download instead of navigating.
 assert.equal(installerDownloadUrl('https://bizerp-gnj.onrender.com/api/app-updates/installer/ticket.abc',api),true);
 assert.equal(installerDownloadUrl('https://bizerp-gnj.onrender.com/app-updates/installer/ticket.abc',api),true);
+// The public site can mint the same ticket while Desktop signs in through the API host.
+assert.equal(installerDownloadUrl('https://www.bizerpsme.shop/api/app-updates/installer/ticket.abc',api,'https://www.bizerpsme.shop'),true);
+assert.equal(installerDownloadUrl('https://bizerpsme.shop/api/app-updates/installer/ticket.abc',api),true);
 // Everything else keeps the existing origin guard.
 assert.equal(installerDownloadUrl('https://bizerp-gnj.onrender.com/api/workspace/app-downloads/desktop',api),false);
 assert.equal(installerDownloadUrl('https://bizerp-gnj.onrender.com/api/app-updates/installer/',api),false);
