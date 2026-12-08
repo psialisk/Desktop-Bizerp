@@ -13,7 +13,10 @@ nsis:
   differentialPackage: false
   useZip: true
   oneClick: false
-  perMachine: false
+  # Machine-wide install so a new setup upgrades an existing /allusers install in place.
+  # A per-user setup run against a per-machine install hangs waiting on the old
+  # machine-wide uninstaller, which is what stalled the 0.4.23 -> 0.4.28 upgrade.
+  perMachine: true
   allowElevation: true
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
@@ -21,5 +24,6 @@ nsis:
   shortcutName: Business ERP
   deleteAppDataOnUninstall: true
   include: scripts/uninstaller-clean.nsh
-  runAfterFinish: true
+  # A silent update (/S) must not relaunch the app from inside the installer process.
+  runAfterFinish: false
   artifactName: BusinessERP-Desktop-${version}-Setup.${ext}
