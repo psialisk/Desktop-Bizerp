@@ -24,7 +24,28 @@
 # close does here: the app keeps running for its tray and local database. Ask it
 # to quit instead, wait for the runtime to stop, and force-close only if it does
 # not. The retry prompt stays for a process that even that cannot close.
+# The app keeps its PostgreSQL/Nest/Next runtime in separate, detached processes,
+# so removing just the window process leaves the installed runtime files locked and
+# the previous uninstaller waits on them. Stop anything running from this install's
+# runtime folder once the app itself is gone.
+!macro ERP_TRACE _MESSAGE
+  FileOpen $R4 "$TEMP\business-erp-setup.log" a
+  FileWrite $R4 "${_MESSAGE}$\r$\n"
+  FileClose $R4
+!macroend
+
+!macro ERP_STOP_RUNTIME
+  !insertmacro ERP_TRACE "stop-runtime instdir=$INSTDIR"
+  # The installer is 32-bit, so $SYSDIR resolves to 32-bit PowerShell, which reports an
+  # empty Path for 64-bit processes and would match nothing. Sysnative reaches the
+  # 64-bit host so the path filter sees the real executable paths.
+  nsExec::Exec `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and $$_.Path.StartsWith('$INSTDIR\resources\runtime\','CurrentCultureIgnoreCase') } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  Pop $0
+  !insertmacro ERP_TRACE "stop-runtime powershell=$0"
+!macroend
+
 !macro customCheckAppRunning
+  !insertmacro ERP_TRACE "check-app start"
   !insertmacro ERP_REQUEST_QUIT
 
   StrCpy $R1 0
@@ -35,8 +56,12 @@
     ${endIf}
     IntOp $R1 $R1 + 1
     ${if} $R1 == 30
+      # An app from an older release does not know --quit-for-install, and the
+      # local Postgres/Nest/Next runtime is its child, so close the whole tree:
+      # killing only the window process would leave those files locked.
       DetailPrint "Force-closing ${PRODUCT_NAME}…"
-      nsExec::Exec `"$SYSDIR\taskkill.exe" /F /IM "${APP_EXECUTABLE_FILENAME}"`
+      !insertmacro ERP_TRACE "force-close app tree"
+      nsExec::Exec `"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"`
       Pop $0
     ${endIf}
     ${if} $R1 >= 36
@@ -57,6 +82,9 @@
     Goto erpCheckAppRunning
 
   erpAppClosed:
+    !insertmacro ERP_TRACE "app closed after $R1 polls"
+    !insertmacro ERP_STOP_RUNTIME
+    Sleep 3000
 !macroend
 
 !macro customUnInstall
