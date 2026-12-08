@@ -87,6 +87,52 @@
     Sleep 3000
 !macroend
 
+# Setup replaces an older release in place. electron-builder hands that job to the
+# installed uninstaller with an --updated flag, and the 0.4.29 uninstaller aborts
+# its move-aside step and returns 2 (five retries, then setup quits with 2 and
+# installs nothing). Prepare the folder here instead: close the app, stop its
+# runtime, delete the old files and uninstall registration, and let setup install
+# cleanly. The local business data in %APPDATA% is not touched.
+!macro ERP_PREPARE_REINSTALL
+  ${if} ${FileExists} "$INSTDIR\Uninstall Business ERP Desktop.exe"
+    !insertmacro ERP_TRACE "prepare-reinstall instdir=$INSTDIR"
+    !insertmacro ERP_REQUEST_QUIT
+    StrCpy $R1 0
+    erpPrepareWait:
+      IntOp $R1 $R1 + 1
+      !insertmacro ERP_APP_RUNNING $R0
+      ${if} $R0 != 0
+        Goto erpPrepareClosed
+      ${endIf}
+      ${if} $R1 == 30
+        nsExec::Exec `"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"`
+        Pop $0
+      ${endIf}
+      ${if} $R1 >= 34
+        Goto erpPrepareClosed
+      ${endIf}
+      Sleep 500
+      Goto erpPrepareWait
+    erpPrepareClosed:
+      !insertmacro ERP_STOP_RUNTIME
+      Sleep 2000
+      # The installer's working directory is $INSTDIR (set in .onInit); leave it
+      # before the folder is removed and recreate it for the file copy.
+      SetOutPath "$TEMP"
+      RMDir /r "$INSTDIR"
+      CreateDirectory "$INSTDIR"
+      # Without this registration electron-builder would still run the old
+      # uninstaller and quit again.
+      nsExec::Exec `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-ChildItem 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Where-Object { $$_.GetValue('UninstallString') -like '*$INSTDIR*' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"`
+      Pop $0
+      !insertmacro ERP_TRACE "prepare-reinstall done uninstall-keys=$0"
+  ${endIf}
+!macroend
+
+!macro customInit
+  !insertmacro ERP_PREPARE_REINSTALL
+!macroend
+
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     RMDir /r "$APPDATA\Business ERP Water POC"
