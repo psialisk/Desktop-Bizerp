@@ -5,8 +5,14 @@
 # runtime and exits; `start` returns at once so a stale copy cannot hang setup.
 !macro ERP_REQUEST_QUIT _DIR
   ${if} ${FileExists} "${_DIR}\${APP_EXECUTABLE_FILENAME}"
-    nsExec::Exec `"$SYSDIR\cmd.exe" /S /C start "" "${_DIR}\${APP_EXECUTABLE_FILENAME}" --quit-for-install`
-    Pop $0
+    # Only poke an app that is actually running: launching it just to pass the
+    # flag starts a fresh instance, which during an install races the file
+    # replacement and flashes "Local service exited".
+    !insertmacro ERP_APP_RUNNING $R3
+    ${if} $R3 == 0
+      nsExec::Exec `"$SYSDIR\cmd.exe" /S /C start "" "${_DIR}\${APP_EXECUTABLE_FILENAME}" --quit-for-install`
+      Pop $0
+    ${endIf}
   ${endIf}
 !macroend
 
